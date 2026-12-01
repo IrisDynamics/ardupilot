@@ -3,7 +3,7 @@
 
 local ORCA = require("ORCAMotor")
 
-local PORT_NUM = 0    
+local PORT_NUM = 0
 local INSTANCE_NUM = 1
 
 -- Target Position Limits (in micrometers)
@@ -11,15 +11,15 @@ local MIN_POSITION_UM = 0
 local MAX_POSITION_UM = 200000
 
 -- Control Tuning
-local PITCH_DEADZONE_DEG = 3     -- Ignore pitch changes smaller than this
-local STEP_SIZE_UM = 3000          -- Position increment/decrement per loop step
+local PITCH_DEADZONE_DEG = 3 -- Ignore pitch changes smaller than this
+local STEP_SIZE_UM = 3000    -- Position increment/decrement per loop step
 
 -- Initialize Motor Instance
 local motor = ORCA.new(PORT_NUM, INSTANCE_NUM)
 
 motor:clear_motor_errors()
 motor:load_params()
-motor:set_auto_zero_timeout(10000)
+motor:set_auto_zero_timeout_ms(10000)
 motor:set_target_mode(ORCA.MODE.AUTO_ZERO)
 
 function update()

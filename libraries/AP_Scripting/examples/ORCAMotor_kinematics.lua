@@ -2,7 +2,7 @@
 -- Ensure your position targets are within the limits of your motor!
 local ORCA = require("ORCAMotor")
 
-local PORT_NUM = 0    
+local PORT_NUM = 0
 local INSTANCE_NUM = 1
 
 local motor = ORCA.new(PORT_NUM, INSTANCE_NUM)
@@ -27,7 +27,7 @@ function update()
     if motor.target_mode == ORCA.MODE.KINEMATIC then
         local kin = motor:get_current_kinematic()
         if kin.status == ORCA.KIN_STATUS.DONE then
-             motor:set_target_mode(ORCA.MODE.SLEEP)
+            motor:set_target_mode(ORCA.MODE.SLEEP)
         end
     end
 

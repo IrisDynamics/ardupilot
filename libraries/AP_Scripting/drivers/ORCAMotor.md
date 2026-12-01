@@ -204,7 +204,7 @@ Queues a command to reset latched motor errors by writing to control register 0.
 
 ---
 
-### `ORCAMotor:set_auto_zero_timeout(ms)`
+### `ORCAMotor:set_auto_zero_timeout_ms(ms)`
 
 Sets the maximum allowed duration for an auto-zero routine before timing out.
 
