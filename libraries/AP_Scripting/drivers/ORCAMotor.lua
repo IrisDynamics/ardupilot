@@ -60,7 +60,7 @@ local ORCA_ERR = {
 ORCAMotor.STATUS = { QUEUED = 0, PROCESSING = 1, OK = 2, ERROR = 3 }
 ORCAMotor.KIN_SHAPE = { MIN_POWER = 0x00, MAX_SMOOTHING = 0x01 }
 ORCAMotor.KIN_STATUS = { DONE = 0, WAITING = 1, RUNNING = 2 }
-local QUEUE_TASK = { SET_MODE = 0, SET_POS = 1, SET_FORCE = 2, SET_AZ = 4}
+local QUEUE_TASK = { SET_MODE = 0, SET_POS = 1, SET_FORCE = 2, SET_AZ = 4 }
 
 local kin_reg_start = 780
 local kin_reg_offset = 6
@@ -335,13 +335,13 @@ local ext_motor_schema = {
 }
 
 local read_motor_schema = {
-    { name = "read_reg_1",     type = "u16", offset = 3 },
-    { name = "read_reg_2",  type = "u16", offset = 5 },
-    { name = "mode",   type = "u8", offset = 7 },
-    { name = "position_um", type = "i32", offset = 8 },
-    { name = "force_mN", type = "i32", offset = 12 },
-    { name = "power_W",  type = "u16", offset = 16 },
-    { name = "board_temp_C", type = "i8", offset = 18 },
+    { name = "read_reg_1",   type = "u16", offset = 3 },
+    { name = "read_reg_2",   type = "u16", offset = 5 },
+    { name = "mode",         type = "u8",  offset = 7 },
+    { name = "position_um",  type = "i32", offset = 8 },
+    { name = "force_mN",     type = "i32", offset = 12 },
+    { name = "power_W",      type = "u16", offset = 16 },
+    { name = "board_temp_C", type = "i8",  offset = 18 },
     { name = "voltage_mV",   type = "u16", offset = 20 },
 }
 
@@ -469,7 +469,7 @@ function ORCAMotor:_queue_write_register(reg, data, front, handle)
 end
 
 function ORCAMotor:_verify_modbus_write_response(response)
-    local valid = false
+    local valid
     local recv_reg = ((response[3] << 8) & 0xFF00) | (response[4] & 0xFF)
     local recv_data = ((response[5] << 8) & 0xFF00) | (response[6] & 0xFF)
     if self.in_flight.fn == MODBUS_FN_CODE.WRITE_SINGLE_REG then
@@ -479,22 +479,21 @@ function ORCAMotor:_verify_modbus_write_response(response)
     end
     if not valid then
         gcs:send_text(MAV_SEVERITY.WARNING, string.format("ORCA%d: Modbus write response mismatch", self.instance))
-        return false
     end
-    return true
+    return valid
 end
 
 -- Verify a Modbus read single register response
 function ORCAMotor:_verify_modbus_read_response(response)
-    local valid = false
+    local valid
     local byte_count = response[3] & 0xFF
     valid = byte_count == 2
     if not valid then
         gcs:send_text(MAV_SEVERITY.WARNING, string.format("ORCA%d: Modbus read response byte error", self.instance))
-        return false
+    else
+        self.in_flight.rx_data = ((response[4] << 8) & 0xFF00) | (response[5] & 0xFF)
     end
-    self.in_flight.rx_data = ((response[4] << 8) & 0xFF00) | (response[5] & 0xFF)
-    return true
+    return valid
 end
 
 --==========================================
@@ -511,12 +510,11 @@ function ORCAMotor:_transmit_command(cmd)
 
     local payload_string
 
-    if self.cached_tx_str and 
-       self.last_tx_fn == cmd.fn and 
-       self.last_tx_mode == cmd.mode and 
-       self.last_tx_data == cmd.data and 
-       self.last_tx_reg == cmd.reg then
-        
+    if self.cached_tx_str and
+        self.last_tx_fn == cmd.fn and
+        self.last_tx_mode == cmd.mode and
+        self.last_tx_data == cmd.data and
+        self.last_tx_reg == cmd.reg then
         -- Cache hit: reuse the pre-built string
         payload_string = self.cached_tx_str
     else
@@ -528,23 +526,23 @@ function ORCAMotor:_transmit_command(cmd)
         elseif cmd.fn == MODBUS_FN_CODE.READ_SINGLE_REG then
             self:_build_write_tx_payload(MODBUS_FN_CODE.WRITE_SINGLE_REG, cmd.reg, 0x0001)
         elseif cmd.fn == MODBUS_FN_CODE.ORCA_MTR_RD then
-            self:_build_mtr_rd_tx_payload(cmd.reg, 0x01) 
+            self:_build_mtr_rd_tx_payload(cmd.reg, 0x01)
         end
-        
+
         build_modbus_tx_frame(cmd.fn, self.payload)
         payload_string = string.char(table.unpack(self.payload))
-        
+
         -- Update cache
         self.cached_tx_str = payload_string
         self.last_tx_fn = cmd.fn
         self.last_tx_mode = cmd.mode
         self.last_tx_data = cmd.data
         self.last_tx_reg = cmd.reg
-        
+
         self.payload = {} -- Clear buffer for next use
     end
 
-    if not self.uart:writestring(payload_string) then  -- Faster than writing individual bytes in for loop
+    if not self.uart:writestring(payload_string) then -- Faster than writing individual bytes in for loop
         gcs:send_text(MAV_SEVERITY.ERROR, string.format("ORCA%d: 'writestring' failed"))
         self:_update_cmd_status(ORCAMotor.STATUS.ERROR)
     end
@@ -573,10 +571,12 @@ function ORCAMotor:_check_response()
         self:_parse_reported_errors()
         self:_update_cmd_status(ORCAMotor.STATUS.OK)
     elseif self.in_flight.fn == MODBUS_FN_CODE.WRITE_SINGLE_REG or self.in_flight.fn == MODBUS_FN_CODE.WRITE_MULTI_REG then
-        local status = self:_verify_modbus_write_response(self.response) and ORCAMotor.STATUS.OK or ORCAMotor.STATUS.ERROR
+        local status = self:_verify_modbus_write_response(self.response) and ORCAMotor.STATUS.OK or
+        ORCAMotor.STATUS.ERROR
         self:_update_cmd_status(status)
     elseif self.in_flight.fn == MODBUS_FN_CODE.READ_SINGLE_REG then
-        local status = self:_verify_modbus_read_response(self.response) and ORCAMotor.STATUS.OK or ORCAMotor.STATUS.ERROR
+        local status = self:_verify_modbus_read_response(self.response) and ORCAMotor.STATUS.OK or ORCAMotor.STATUS
+        .ERROR
         self:_update_cmd_status(status)
     elseif self.in_flight.fn == MODBUS_FN_CODE.ORCA_MTR_RD then
         self:_parse_modbus_rx_payload(self.response, read_motor_schema)
@@ -626,9 +626,9 @@ function ORCAMotor:_handle_errror(err_key, err)
         self:_log_error(err_key, err, "automatic")
     elseif err.resolve == ORCA_ERR_HANDLER.RESET then
         self:_log_error(err_key, err, "factory resetting...")
-        self:_queue_write_register(REGISTER.CTRL_REG_4, 0xFE) -- Reset tuning values
+        self:_queue_write_register(REGISTER.CTRL_REG_4, 0xFE)  -- Reset tuning values
         self:_queue_write_register(REGISTER.CTRL_REG_2, 0x3E0) -- Save to flash
-        self:_queue_write_register(REGISTER.CTRL_REG_0, 0x01) -- Reset motor
+        self:_queue_write_register(REGISTER.CTRL_REG_0, 0x01)  -- Reset motor
     elseif err.resolve == ORCA_ERR_HANDLER.SLEEP then
         self:_log_error(err_key, err, "sleeping...")
         self:set_target_mode(ORCAMotor.MODE.SLEEP)
@@ -642,7 +642,7 @@ end
 
 -- Parse the error table populated by the idle command
 function ORCAMotor:_parse_reported_errors()
-    if self.state.errors == 0 then 
+    if self.state.errors == 0 then
         if self.last_err ~= 0 then -- Active error was cleared in the motor
             gcs:send_text(MAV_SEVERITY.INFO, string.format("ORCA%d: Errors cleared", self.instance))
         end
@@ -675,7 +675,7 @@ function ORCAMotor:_is_auto_zero_allowed()
         return false
     end
     local az_mode = self.params.autozero_mode:get()
-    local allowed = {2,3,4}
+    local allowed = { 2, 3, 4 }
 
     for _, val in ipairs(allowed) do
         if az_mode == val then return true end
@@ -695,8 +695,8 @@ function ORCAMotor:_check_auto_zero()
     end
 
     if not self.in_flight.rx_data then return end
-    
-    local az_status = self.in_flight.rx_data & (0x01 << 1)-- Bit mask (1=running, 0=done)
+
+    local az_status = self.in_flight.rx_data & (0x01 << 1) -- Bit mask (1=running, 0=done)
 
     if az_status == 0 then
         gcs:send_text(MAV_SEVERITY.INFO, string.format("ORCA%d: Auto zero complete", self.instance))
@@ -726,8 +726,9 @@ end
 
 -- Only parse the kinematic status if it was the last command
 function ORCAMotor:_check_kin_status()
-    if self.target_mode ~= ORCAMotor.MODE.KINEMATIC or self.in_flight.reg ~= REGISTER.KINEMATIC_STATUS then return end  
-    self.kin_motion.status = (self.state.read_reg_2 & 0x8000 ~= 0) and ORCAMotor.KIN_STATUS.RUNNING or ORCAMotor.KIN_STATUS.DONE
+    if self.target_mode ~= ORCAMotor.MODE.KINEMATIC or self.in_flight.reg ~= REGISTER.KINEMATIC_STATUS then return end
+    self.kin_motion.status = (self.state.read_reg_2 & 0x8000 ~= 0) and ORCAMotor.KIN_STATUS.RUNNING or
+    ORCAMotor.KIN_STATUS.DONE
     self.kin_motion.id = self.state.read_reg_2 & 0x7FFF
 end
 
@@ -866,13 +867,13 @@ function ORCAMotor:set_target_mode(target_mode)
         handle.status = allowed and ORCAMotor.STATUS.QUEUED or ORCAMotor.STATUS.ERROR
         if allowed then
             table.insert(self.queue, {
-            fn = MODBUS_FN_CODE.WRITE_SINGLE_REG,
-            rx_len = MODBUS_RX_LEN.WRITE_SINGLE_REG,
-            reg = REGISTER.CTRL_REG_3,
-            data = ORCAMotor.MODE.AUTO_ZERO,
-            task = QUEUE_TASK.SET_AZ,
-            handle = handle
-        })
+                fn = MODBUS_FN_CODE.WRITE_SINGLE_REG,
+                rx_len = MODBUS_RX_LEN.WRITE_SINGLE_REG,
+                reg = REGISTER.CTRL_REG_3,
+                data = ORCAMotor.MODE.AUTO_ZERO,
+                task = QUEUE_TASK.SET_AZ,
+                handle = handle
+            })
         end
     elseif target_mode == ORCAMotor.MODE.KINEMATIC then
         table.insert(self.queue, {
@@ -1015,7 +1016,7 @@ function ORCAMotor:load_params()
     self:_queue_write_register(REGISTER.ZERO_MODE, self.params.autozero_mode:get())
     self:_queue_write_register(REGISTER.AUTO_ZERO_FORCE_N, self.params.autozero_force:get())
     self:_queue_write_register(REGISTER.AUTO_ZERO_SPEED_MMPS, self.params.autozero_speed:get())
-    
+
     -- Check sign of position
     table.insert(self.queue, {
         fn = MODBUS_FN_CODE.READ_SINGLE_REG,
@@ -1088,7 +1089,7 @@ function ORCAMotor:set_kin_motion(id, position, time, delay, shape, auto_next, n
             delay = delay >= 0 and delay or 0,
             shape = (shape >= 0 and shape < 2) and shape or ORCAMotor.KIN_SHAPE.MIN_POWER,
             auto_next = type(auto_next) == "boolean" and auto_next or false,
-            next_id = (next_id >= 0 and next_id < 32) and next_id  or 0,
+            next_id = (next_id >= 0 and next_id < 32) and next_id or 0,
         }
         local reg, payload = _get_kin_frame(motion)
         self:_queue_write_register(reg, payload, false, handle)
