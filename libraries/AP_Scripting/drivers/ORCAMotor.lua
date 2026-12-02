@@ -740,9 +740,15 @@ end
 -- Only parse the kinematic status if it was the last command
 function ORCAMotor:_check_kin_status()
     if self.target_mode ~= ORCAMotor.MODE.KINEMATIC or self.in_flight.reg ~= REGISTER.KINEMATIC_STATUS then return end
-    self.kin_motion.status = (self.state.read_reg_2 & 0x8000 ~= 0) and ORCAMotor.KIN_STATUS.RUNNING or
-        ORCAMotor.KIN_STATUS.DONE
-    self.kin_motion.id = self.state.read_reg_2 & 0x7FFF
+
+    if self.in_flight.handle.status == ORCAMotor.STATUS.ERROR then
+        gcs:send_text(MAV_SEVERITY.ERROR, string.format("ORCA%d: Kin status read fail", self.instance))
+        self:_set_mode(ORCAMotor.MODE.SLEEP)
+    elseif self.in_flight.handle.status == ORCAMotor.STATUS.OK then
+        self.kin_motion.status = (self.state.read_reg_2 & 0x8000 ~= 0) and ORCAMotor.KIN_STATUS.RUNNING or
+            ORCAMotor.KIN_STATUS.DONE
+        self.kin_motion.id = self.state.read_reg_2 & 0x7FFF
+    end
 end
 
 --==========================================
@@ -995,6 +1001,7 @@ function ORCAMotor:update()
             gcs:send_text(MAV_SEVERITY.WARNING, string.format("ORCA%d: Command timeout", self.instance))
             self:_update_cmd_status(ORCAMotor.STATUS.ERROR)
             self:_check_auto_zero()
+            self:_check_kin_status()
             self.in_flight = nil
             self.cmd = {}
         else
