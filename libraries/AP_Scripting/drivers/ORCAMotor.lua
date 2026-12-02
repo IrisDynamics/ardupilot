@@ -620,6 +620,10 @@ function ORCAMotor:_build_idle_cmd()
         self.cmd.fn = MODBUS_FN_CODE.ORCA_MTR_RD
         self.cmd.rx_len = MODBUS_RX_LEN.ORCA_MTR_RD
         self.cmd.reg = REGISTER.KINEMATIC_STATUS
+        self.cmd.handle = {
+            id = millis(),
+            status = ORCAMotor.STATUS.QUEUED
+        }
     end
 end
 
