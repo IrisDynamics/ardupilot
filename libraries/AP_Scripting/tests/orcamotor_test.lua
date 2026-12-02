@@ -269,7 +269,7 @@ function update()
             stage = 3
         end
 
-        -- Stage 3: Verify signed 32-bit force telemetry and publish NAMED_VALUE_FLOAT
+        -- Stage 3: Verify signed 32-bit force telemetry and then set up a kinematic routine
     elseif stage == 3 then
         if motor.state.force_mN == -15000 and motor.state.mode == 2 then
             gcs:send_text(6, "ORCA_TEST: force verified")
