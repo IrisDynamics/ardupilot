@@ -97,6 +97,13 @@ local function step_mock_orca()
     -- Smallest possible message
     if #rx_buf < 7 then return end
 
+    -- On CRC failed, ORCA does not reply
+    local recv_crc_lo, recv_crc_hi = calc_crc(rx_buf, #rx_buf - 2)
+    if rx_buf[#rx_buf] ~= recv_crc_hi or rx_buf[#rx_buf - 1] ~= recv_crc_lo then
+        gcs:send_text(4, "ORCA_TEST: Driver sent invalid CRC")
+        return
+    end
+
     local slave_id, fn = rx_buf[1], rx_buf[2]
 
     -- Write Single Register (0x06): 8-byte TX -> echo first 6 bytes + CRC
@@ -292,7 +299,7 @@ function update()
     elseif stage == 5 then
         if motor.state.mode == 1 then
             gcs:send_text(6, "ORCA_TEST: auto zero verified")
-            sim_error = 1280 -- Simulate a voltage error (1024) + power exceeded (256)
+            sim_error = 1280                    -- Simulate a voltage error (1024) + power exceeded (256)
             motor:set_target_position_um(55000) -- Try to move the motor to a position when there's an error
             stage = 6
         end
